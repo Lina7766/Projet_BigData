@@ -1,0 +1,18 @@
+services:
+  postgres:
+    image: postgres:17
+    command: ["postgres", "-c", "wal_level=logical"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "telemetry"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    environment:
+      POSTGRES_DB: telemetry
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD for local development}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./telemetry.sql:/docker-entrypoint-initdb.d/telemetry.sql:ro
+
+volumes:
+  postgres_data:
