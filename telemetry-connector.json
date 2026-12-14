@@ -1,0 +1,17 @@
+{
+  "connector.class": "io.debezium.connector.postgresql.PostgresConnector",
+  "database.hostname": "postgres",
+  "database.port": "5432",
+  "database.user": "postgres",
+  "database.password": "${env:POSTGRES_PASSWORD}",
+  "database.dbname": "telemetry",
+  "topic.prefix": "video",
+  "plugin.name": "pgoutput",
+  "slot.name": "telemetry_cdc",
+  "publication.name": "telemetry_cdc",
+  "publication.autocreate.mode": "filtered",
+  "table.include.list": "public.telemetry",
+  "snapshot.mode": "no_data",
+  "key.converter.schemas.enable": "false",
+  "value.converter.schemas.enable": "false"
+}
