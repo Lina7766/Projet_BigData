@@ -45,6 +45,28 @@ services:
       CONNECT_CONFIG_PROVIDERS_ENV_CLASS: org.apache.kafka.common.config.provider.EnvVarConfigProvider
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD for local development}
 
+  bronze:
+    image: apache/spark:3.5.5-python3
+    profiles: ["lakehouse"]
+    depends_on:
+      kafka:
+        condition: service_started
+    entrypoint:
+      - /opt/spark/bin/spark-submit
+      - --master
+      - local[2]
+      - --packages
+      - org.apache.spark:spark-sql-kafka-0-10_2.12:3.5.5,io.delta:delta-spark_2.12:3.3.2
+      - --repositories
+      - https://repo.maven.apache.org/maven2
+      - --conf
+      - spark.jars.ivy=/opt/spark/work-dir/ivy
+    command: ["/opt/project/bronze.py"]
+    volumes:
+      - ./bronze.py:/opt/project/bronze.py:ro
+      - bronze_data:/opt/spark/work-dir
+
 volumes:
   postgres_data:
   kafka_data:
+  bronze_data:
