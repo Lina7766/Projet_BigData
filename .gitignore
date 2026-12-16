@@ -3,3 +3,4 @@
 !.env.example
 node_modules/
 /Markdown to PDF.pdf
+/history/
