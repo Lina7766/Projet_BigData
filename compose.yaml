@@ -12,7 +12,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD for local development}
     volumes:
       - postgres_data:/var/lib/postgresql/data
-      - ./telemetry.sql:/docker-entrypoint-initdb.d/telemetry.sql:ro
+      - ./infra/postgres/telemetry.sql:/docker-entrypoint-initdb.d/telemetry.sql:ro
 
   kafka:
     image: quay.io/debezium/kafka:3.3
@@ -63,7 +63,7 @@ services:
       - spark.jars.ivy=/opt/spark/work-dir/ivy
     command: ["/opt/project/bronze.py"]
     volumes:
-      - ./bronze.py:/opt/project/bronze.py:ro
+      - ./lakehouse/bronze.py:/opt/project/bronze.py:ro
       - ./history:/opt/project/history:ro
       - bronze_data:/opt/spark/work-dir
 
