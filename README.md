@@ -9,7 +9,7 @@ La démo simule trois caméras qui partagent la connexion d'un direct. Delta Bro
 | [`simulation/`](simulation/) | Génère les scénarios et charge les relevés dans PostgreSQL. |
 | [`infra/postgres/`](infra/postgres/) | Schéma de la base `telemetry`. |
 | [`infra/debezium/`](infra/debezium/) | Configuration du connecteur PostgreSQL vers Kafka. |
-| [`lakehouse/`](lakehouse/) | Traitement Spark et ingestion dans Delta Bronze. |
+| [`lakehouse/`](lakehouse/) | Ingestion Spark dans Delta Bronze et validation dans Delta Silver. |
 | `history/` | Fichiers Parquet locaux à importer. Ce dossier est ignoré par Git. |
 
 Le fichier [`compose.yaml`](compose.yaml) démarre les services. Les commandes `node simulate.mjs` et `node load-demo.mjs` sont accessibles à la racine.
@@ -64,3 +64,17 @@ docker compose --profile lakehouse run --rm --no-deps bronze /opt/project/bronze
 ```
 
 L'import s'arrête après avoir traité les fichiers disponibles. Utilise de nouveaux noms pour les fichiers ajoutés lors de chaque import. Spark mémorise les chemins déjà traités dans le volume `bronze_data`. Les lignes de l'historique portent la source `parquet`, et leurs champs réservés aux métadonnées Kafka restent vides.
+
+## Valider les relevés dans Silver
+
+Après une ingestion dans Bronze, construis l'image Silver au premier lancement, traite les données disponibles puis affiche le nombre de relevés et de clés distinctes par source.
+
+```powershell
+docker compose --profile lakehouse build silver
+docker compose --profile lakehouse run --rm silver
+docker compose --profile lakehouse run --rm silver /opt/project/silver.py --inspect
+```
+
+Spark convertit les mesures en types numériques, puis Great Expectations contrôle les champs obligatoires, les plages et la cohérence entre débit cible et débit reçu. Un lot invalide reste dans Bronze et bloque la publication de ce lot. Le journal indique les contrôles qui ont échoué.
+
+Silver conserve un relevé par triplet `broadcast_id`, `stream_id` et `elapsed_s`. En cas de doublon, Kafka a priorité sur Parquet, puis le traitement retient le relevé le plus récent selon les métadonnées Bronze. Les suppressions et messages de contrôle Kafka restent dans Bronze. Le traitement reprend les nouvelles données à chaque lancement et écrit la table Delta dans `silver/telemetry`, dans le volume `bronze_data`.
