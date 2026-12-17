@@ -9,7 +9,7 @@ La démo simule trois caméras qui partagent la connexion d'un direct. Delta Bro
 | [`simulation/`](simulation/) | Génère les scénarios et charge les relevés dans PostgreSQL. |
 | [`infra/postgres/`](infra/postgres/) | Schéma de la base `telemetry`. |
 | [`infra/debezium/`](infra/debezium/) | Configuration du connecteur PostgreSQL vers Kafka. |
-| [`lakehouse/`](lakehouse/) | Ingestion Spark dans Delta Bronze et validation dans Delta Silver. |
+| [`lakehouse/`](lakehouse/) | Ingestion dans Delta Bronze, validation dans Silver et agrégats dans Gold. |
 | `history/` | Fichiers Parquet locaux à importer. Ce dossier est ignoré par Git. |
 
 Le fichier [`compose.yaml`](compose.yaml) démarre les services. Les commandes `node simulate.mjs` et `node load-demo.mjs` sont accessibles à la racine.
@@ -78,3 +78,16 @@ docker compose --profile lakehouse run --rm silver /opt/project/silver.py --insp
 Spark convertit les mesures en types numériques, puis Great Expectations contrôle les champs obligatoires, les plages et la cohérence entre débit cible et débit reçu. Un lot invalide reste dans Bronze et bloque la publication de ce lot. Le journal indique les contrôles qui ont échoué.
 
 Silver conserve un relevé par triplet `broadcast_id`, `stream_id` et `elapsed_s`. En cas de doublon, Kafka a priorité sur Parquet, puis le traitement retient le relevé le plus récent selon les métadonnées Bronze. Les suppressions et messages de contrôle Kafka restent dans Bronze. Le traitement reprend les nouvelles données à chaque lancement et écrit la table Delta dans `silver/telemetry`, dans le volume `bronze_data`.
+
+## Calculer les indicateurs de gel dans Gold
+
+Après avoir alimenté Silver, lance le calcul et consulte les résultats par caméra et par direct.
+
+```powershell
+docker compose --profile lakehouse run --rm gold
+docker compose --profile lakehouse run --rm gold /opt/project/gold.py --inspect
+```
+
+Un épisode regroupe des secondes consécutives où une caméra signale un gel. Une seconde sans gel ou une mesure manquante sépare deux épisodes. Les durées additionnent les millisecondes réellement signalées. Si la priorité change pendant un épisode, l'épisode est compté dans sa priorité de départ et chaque durée reste attribuée à la priorité du relevé.
+
+Les totaux par direct additionnent les gels des caméras. Le résumé présente aussi les indicateurs des caméras principales pour suivre le flux à l'antenne. Gold publie les agrégats des relevés disponibles dans `gold/stream_freezes`, dans le volume `bronze_data`. Une relance sur la même version de Silver ne republie pas les agrégats.

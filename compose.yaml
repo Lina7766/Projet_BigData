@@ -72,7 +72,7 @@ services:
       context: ./lakehouse
       dockerfile: silver.Dockerfile
     profiles: ["lakehouse"]
-    entrypoint:
+    entrypoint: &delta_job
       - /opt/spark/bin/spark-submit
       - --master
       - local[2]
@@ -87,6 +87,15 @@ services:
     command: ["/opt/project/silver.py"]
     volumes:
       - ./lakehouse/silver.py:/opt/project/silver.py:ro
+      - bronze_data:/opt/spark/work-dir
+
+  gold:
+    image: apache/spark:3.5.10-java17-python3
+    profiles: ["lakehouse"]
+    entrypoint: *delta_job
+    command: ["/opt/project/gold.py"]
+    volumes:
+      - ./lakehouse/gold.py:/opt/project/gold.py:ro
       - bronze_data:/opt/spark/work-dir
 
 volumes:
