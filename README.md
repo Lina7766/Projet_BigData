@@ -10,6 +10,7 @@ La démo simule trois caméras qui partagent la connexion d'un direct. Delta Bro
 | [`infra/postgres/`](infra/postgres/) | Schéma de la base `telemetry`. |
 | [`infra/debezium/`](infra/debezium/) | Configuration du connecteur PostgreSQL vers Kafka. |
 | [`lakehouse/`](lakehouse/) | Ingestion dans Delta Bronze, validation dans Silver et agrégats dans Gold. |
+| [`reporting/`](reporting/) | Publication des agrégats Gold dans PostgreSQL. |
 | `history/` | Fichiers Parquet locaux à importer. Ce dossier est ignoré par Git. |
 
 Le fichier [`compose.yaml`](compose.yaml) démarre les services. Les commandes `node simulate.mjs` et `node load-demo.mjs` sont accessibles à la racine.
@@ -91,3 +92,36 @@ docker compose --profile lakehouse run --rm gold /opt/project/gold.py --inspect
 Un épisode regroupe des secondes consécutives où une caméra signale un gel. Une seconde sans gel ou une mesure manquante sépare deux épisodes. Les durées additionnent les millisecondes réellement signalées. Si la priorité change pendant un épisode, l'épisode est compté dans sa priorité de départ et chaque durée reste attribuée à la priorité du relevé.
 
 Les totaux par direct additionnent les gels des caméras. Le résumé présente aussi les indicateurs des caméras principales pour suivre le flux à l'antenne. Gold publie les agrégats des relevés disponibles dans `gold/stream_freezes`, dans le volume `bronze_data`. Une relance sur la même version de Silver ne republie pas les agrégats.
+
+## Vérifier les deux scénarios de bout en bout
+
+Avec le connecteur Debezium à l'état `RUNNING` et l'image Silver construite, rejoue les deux scénarios complets. Chaque replay dure environ deux minutes et affiche son identifiant de direct.
+
+```powershell
+node load-demo.mjs baseline live 120
+node load-demo.mjs mitigated live 120
+docker compose --profile lakehouse run --rm --no-deps bronze /opt/project/bronze.py --available-now
+docker compose --profile lakehouse run --rm silver
+docker compose --profile lakehouse run --rm gold
+docker compose --profile lakehouse run --rm gold /opt/project/gold.py --inspect
+```
+
+Chaque direct doit compter 360 relevés, soit 120 par caméra. Pour la caméra principale, attends-toi à un épisode de 10 secondes dans `baseline` et à 0 épisode dans `mitigated`. Dans le résumé Gold, retrouve les deux lignes à l'aide des identifiants affichés au début des replays.
+
+## Publier Gold dans PostgreSQL
+
+Après le calcul Gold, construis l'image au premier lancement, puis exécute la publication. Pour une base existante, utilise dans `POSTGRES_PASSWORD` le mot de passe qui a servi à l'initialiser.
+
+```powershell
+docker compose --profile lakehouse build reporting
+docker compose --profile lakehouse run --rm reporting
+docker compose exec postgres psql -U postgres -d telemetry
+```
+
+Le job publie une version complète de Gold en une transaction dans le schéma `analytics`. Une relance sur la même version passe directement à la fin. La table `analytics.stream_freezes` contient le détail par caméra et par priorité. La vue `analytics.broadcast_freezes` fournit le résumé par direct pour Superset.
+
+```sql
+SELECT broadcast_id, primary_freeze_events, primary_freeze_seconds
+FROM analytics.broadcast_freezes
+ORDER BY broadcast_id;
+```

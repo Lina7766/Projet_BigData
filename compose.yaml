@@ -98,6 +98,24 @@ services:
       - ./lakehouse/gold.py:/opt/project/gold.py:ro
       - bronze_data:/opt/spark/work-dir
 
+  reporting:
+    build: ./reporting
+    profiles: ["lakehouse"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PGHOST: postgres
+      PGDATABASE: telemetry
+      PGUSER: postgres
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD for local development}
+    entrypoint: *delta_job
+    command: ["/opt/reporting/publish.py"]
+    volumes:
+      - ./reporting/publish.py:/opt/reporting/publish.py:ro
+      - ./infra/postgres/analytics.sql:/opt/reporting/analytics.sql:ro
+      - bronze_data:/opt/spark/work-dir
+
 volumes:
   postgres_data:
   kafka_data:
