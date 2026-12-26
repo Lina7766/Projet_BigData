@@ -153,3 +153,19 @@ docker compose --profile lakehouse run --rm --no-deps freeze-model
 Le modèle Spark MLlib estime si la caméra signalera un gel pendant les 30 secondes qui suivent le relevé. Ses variables utilisent le relevé courant et au plus neuf secondes précédentes. Les relevés sans 30 secondes de suivi sont écartés. Le découpage réserve des directs entiers au test. Le seuil de tampon est choisi sur les directs d'entraînement, puis les deux méthodes sont évaluées sur les mêmes directs de test.
 
 Le script affiche la précision, le rappel, le score F1, le taux de faux positifs et la matrice de confusion. MLflow conserve les résultats, les identifiants des directs du découpage et le modèle Spark dans le volume Docker `mlflow_data`, sous `mlflow/`.
+
+## Comparer les gels dans Superset
+
+Avec PostgreSQL en cours d'exécution et son mot de passe actuel défini dans `POSTGRES_PASSWORD`, démarre Superset.
+
+```powershell
+docker compose --profile superset up -d --build --no-deps superset
+```
+
+Ouvre le [tableau de bord local](http://127.0.0.1:8088/superset/dashboard/impact-reduction-debit-gels-video/) et connecte-toi avec le compte `admin`. Cette commande copie le mot de passe local dans le presse-papiers.
+
+```powershell
+docker compose --profile superset exec -T superset cat /app/superset_home/admin-password | Set-Clipboard
+```
+
+Le graphique lit `primary_freeze_seconds` dans `analytics.broadcast_freezes` pour les deux directs de vérification `verify-58be67bdc6-baseline` et `verify-58be67bdc6-mitigated`. Le nom de chaque catégorie inclut la durée calculée par PostgreSQL. Le volume `superset_home` conserve le tableau de bord et ses paramètres locaux.
