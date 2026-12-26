@@ -25,9 +25,10 @@ def read_kafka(spark):
 
 def read_parquet_history(spark):
     history_path = "/opt/project/history"
-    schema = spark.read.parquet(history_path).schema
+    schema = spark.read.option("recursiveFileLookup", "true").parquet(history_path).schema
     return (
         spark.readStream.schema(schema)
+        .option("recursiveFileLookup", "true")
         # Historical files can be copied in later with their original modification dates.
         .option("maxFileAge", "36500d")
         .parquet(history_path)

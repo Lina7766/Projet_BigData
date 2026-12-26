@@ -45,6 +45,15 @@ services:
       CONNECT_CONFIG_PROVIDERS_ENV_CLASS: org.apache.kafka.common.config.provider.EnvVarConfigProvider
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD for local development}
 
+  history:
+    image: apache/spark:3.5.10-java17-python3
+    profiles: ["lakehouse"]
+    entrypoint: ["/opt/spark/bin/spark-submit", "--master", "local[2]"]
+    command: ["/opt/project/generate_history.py"]
+    volumes:
+      - ./simulation/generate_history.py:/opt/project/generate_history.py:ro
+      - ./history:/opt/project/history
+
   bronze:
     image: apache/spark:3.5.5-python3
     profiles: ["lakehouse"]

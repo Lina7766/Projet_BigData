@@ -55,9 +55,23 @@ docker compose --profile lakehouse run --rm --no-deps bronze /opt/project/bronze
 
 ## Importer l'historique dans Bronze
 
-Place les fichiers `.parquet` directement dans le dossier `history/` à la racine du projet. Chaque ligne représente un relevé, avec les mêmes champs que la sortie de `node simulate.mjs`.
+Le générateur crée des directs fictifs avec des chutes de débit de durée et de gravité variables. Chaque ligne représente un relevé avec les mêmes champs que la sortie de `node simulate.mjs`. Spark écrit le résultat en Parquet dans un sous-dossier de `history/`.
 
-Dans PowerShell, avec Docker Desktop prêt et `POSTGRES_PASSWORD` défini dans la session, exécute l'import puis affiche le nombre de lignes par source.
+Avec Docker Desktop prêt et `POSTGRES_PASSWORD` défini dans PowerShell, génère d'abord un historique de 10 800 relevés (12 directs × 300 secondes × 3 caméras).
+
+```powershell
+docker compose --profile lakehouse run --rm --no-deps history
+```
+
+Pour générer les 7,2 millions de relevés prévus (100 directs × 7 200 secondes × 10 caméras), utilise cette commande.
+
+```powershell
+docker compose --profile lakehouse run --rm --no-deps history /opt/project/generate_history.py --broadcasts 100 --seconds 7200 --streams 10
+```
+
+Chaque combinaison de paramètres produit un dossier distinct. Une relance avec les mêmes paramètres réutilise le résultat. Si tu génères les deux volumes, l'import ci-dessous les lira tous les deux.
+
+Lance ensuite l'import et affiche le nombre de lignes par source.
 
 ```powershell
 docker compose --profile lakehouse run --rm --no-deps bronze /opt/project/bronze.py --parquet
