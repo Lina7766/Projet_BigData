@@ -139,3 +139,17 @@ SELECT broadcast_id, primary_freeze_events, primary_freeze_seconds
 FROM analytics.broadcast_freezes
 ORDER BY broadcast_id;
 ```
+
+## Prédire un gel à 30 secondes
+
+Avec `POSTGRES_PASSWORD` défini dans PowerShell et le jeu Parquet historique par défaut déjà généré, construis l'image, teste les fenêtres de calcul, puis entraîne et évalue le modèle.
+
+```powershell
+docker compose --profile lakehouse build freeze-model
+docker compose --profile lakehouse run --rm --no-deps freeze-model /opt/model/test_train_freeze.py
+docker compose --profile lakehouse run --rm --no-deps freeze-model
+```
+
+Le modèle Spark MLlib estime si la caméra signalera un gel pendant les 30 secondes qui suivent le relevé. Ses variables utilisent le relevé courant et au plus neuf secondes précédentes. Les relevés sans 30 secondes de suivi sont écartés. Le découpage réserve des directs entiers au test. Le seuil de tampon est choisi sur les directs d'entraînement, puis les deux méthodes sont évaluées sur les mêmes directs de test.
+
+Le script affiche la précision, le rappel, le score F1, le taux de faux positifs et la matrice de confusion. MLflow conserve les résultats, les identifiants des directs du découpage et le modèle Spark dans le volume Docker `mlflow_data`, sous `mlflow/`.

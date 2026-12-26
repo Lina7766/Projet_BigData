@@ -125,7 +125,20 @@ services:
       - ./infra/postgres/analytics.sql:/opt/reporting/analytics.sql:ro
       - bronze_data:/opt/spark/work-dir
 
+  freeze-model:
+    build: ./ml
+    profiles: ["lakehouse"]
+    entrypoint: ["/opt/spark/bin/spark-submit", "--master", "local[2]", "--conf", "spark.sql.shuffle.partitions=4"]
+    command: ["/opt/model/train_freeze.py"]
+    environment:
+      MLFLOW_TRACKING_URI: file:///opt/spark/work-dir/mlflow
+    volumes:
+      - ./ml:/opt/model:ro
+      - ./history:/opt/project/history:ro
+      - mlflow_data:/opt/spark/work-dir
+
 volumes:
   postgres_data:
   kafka_data:
   bronze_data:
+  mlflow_data:
