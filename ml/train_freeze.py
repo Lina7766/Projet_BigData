@@ -94,6 +94,10 @@ def main():
     parser = argparse.ArgumentParser(description="Predict a telemetry freeze within 30 seconds.")
     parser.add_argument("--parquet", default=DEFAULT_DATA)
     parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument(
+        "--live-export", action=argparse.BooleanOptionalAction, default=True,
+        help="Update the model file loaded by the live scorer at startup.",
+    )
     args = parser.parse_args()
 
     spark = SparkSession.builder.appName("Telemetry freeze prediction").getOrCreate()
@@ -162,10 +166,11 @@ def main():
                 mlflow.log_artifacts(model_path, "spark_model")
 
         saved = mlflow.MlflowClient().get_run(run.info.run_id)
-        with TemporaryDirectory(dir=LIVE_MODEL_PATH.parent) as temp:
-            staged = Path(temp) / LIVE_MODEL_PATH.name
-            staged.write_text(json.dumps(live_model), encoding="utf-8")
-            staged.replace(LIVE_MODEL_PATH)
+        if args.live_export:
+            with TemporaryDirectory(dir=LIVE_MODEL_PATH.parent) as temp:
+                staged = Path(temp) / LIVE_MODEL_PATH.name
+                staged.write_text(json.dumps(live_model), encoding="utf-8")
+                staged.replace(LIVE_MODEL_PATH)
         print(json.dumps({
             "mlflow_run_id": saved.info.run_id, "mlflow_status": saved.info.status,
             "train_broadcasts": len(train_ids), "test_broadcasts": len(test_ids),

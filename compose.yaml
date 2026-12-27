@@ -194,17 +194,28 @@ services:
       - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
       - grafana_data:/var/lib/grafana
 
+  mlflow-store-init:
+    image: apache/spark:3.5.10-java17-python3
+    profiles: ["airflow"]
+    entrypoint: ["/bin/mkdir", "-p", "/opt/spark/work-dir/mlflow"]
+    volumes:
+      - mlflow_data:/opt/spark/work-dir
+
   airflow:
     build:
       context: ./airflow
       additional_contexts:
         silver_dependencies: service:silver
         reporting_dependencies: service:reporting
+        model_dependencies: service:freeze-model
     profiles: ["airflow"]
     user: "185:0"
     ports:
       - "127.0.0.1:8080:8080"
     command: ["standalone"]
+    depends_on:
+      mlflow-store-init:
+        condition: service_completed_successfully
     environment:
       AIRFLOW__CORE__EXECUTOR: SequentialExecutor
       AIRFLOW__CORE__LOAD_EXAMPLES: "false"
@@ -218,9 +229,15 @@ services:
       - ./airflow/dags:/opt/airflow/dags:ro
       - ./history:/opt/project/history:ro
       - ./lakehouse:/opt/project/lakehouse:ro
+      - ./ml:/opt/model:ro
       - ./reporting/publish.py:/opt/project/reporting/publish.py:ro
       - ./infra/postgres/analytics.sql:/opt/project/reporting/analytics.sql:ro
       - bronze_data:/opt/spark/work-dir
+      - type: volume
+        source: mlflow_data
+        target: /opt/spark/work-dir/mlflow
+        volume:
+          subpath: mlflow
 
 volumes:
   postgres_data:

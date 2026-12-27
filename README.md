@@ -208,12 +208,12 @@ Dans le premier replay baseline, le relevé de la seconde 44 a atteint Kafka env
 
 Le traitement live écrit désormais les petits lots directement dans Delta avec l'identifiant de la requête Spark et le numéro du lot pour rendre les reprises idempotentes. Sur l'unique nouveau replay baseline, avec le même modèle et le même seuil de 50 %, l'écriture Delta du lot de l'alerte a pris 33 ms. PostgreSQL a reçu l'alerte 1,0 s après le début du gel. La première réponse reçue par le navigateur Grafana qui contenait cette alerte est arrivée environ 2 à 3 s après le début du gel, selon l'en-tête HTTP horodaté à la seconde. Le score est resté à 88,9 % à la seconde 44 et le gel a commencé à la seconde 45. Le bilan Gold final confirme 10 s de gel pour la caméra principale.
 
-## Exécuter le pipeline historique avec Airflow
+## Exécuter l'ingestion et le ML avec Airflow
 
-Avec PostgreSQL en cours d'exécution, `POSTGRES_PASSWORD` défini et au moins un jeu Parquet dans `history/`, démarre Airflow.
+Avec PostgreSQL et Kafka en cours d'exécution, `POSTGRES_PASSWORD` défini et le jeu Parquet dans `history/`, démarre Airflow.
 
 ```powershell
-docker compose --profile airflow --profile lakehouse up -d --build --no-deps airflow
+docker compose --profile airflow --profile lakehouse up -d --build airflow
 ```
 
 Ouvre le [DAG telemetry_pipeline](http://127.0.0.1:8080/dags/telemetry_pipeline/grid) et connecte-toi avec le compte local `admin`. Pour copier son mot de passe sans l'afficher, utilise la première commande. La seconde déclenche le DAG.
@@ -223,7 +223,15 @@ docker exec projet_bigdata-airflow-1 cat /opt/airflow/standalone_admin_password.
 docker exec projet_bigdata-airflow-1 airflow dags trigger telemetry_pipeline
 ```
 
-Le DAG se lance à la demande. Il importe les fichiers Parquet disponibles dans Bronze, contrôle et déduplique les relevés dans Silver, calcule les indicateurs dans Gold, puis les publie dans PostgreSQL pour Superset. Les tâches utilisent les mêmes volumes et points de reprise que les commandes manuelles. Les lancements manuels des traitements Spark doivent se faire en dehors d'une exécution du DAG.
+Le DAG se lance à la demande. Il importe les fichiers Parquet dans Bronze puis consomme les messages Kafka disponibles avec `--available-now`. Il valide et déduplique les relevés dans Silver, calcule le bilan dans Gold et le publie dans PostgreSQL pour Superset. Les deux imports reprennent leurs checkpoints existants. Lance le DAG de publication après la clôture des directs.
+
+Le [DAG telemetry_model_training](http://127.0.0.1:8080/dags/telemetry_model_training/grid) entraîne et évalue le modèle sur l'historique Parquet. Il enregistre le modèle et les résultats dans l'expérience MLflow existante. Ce DAG est déclenché séparément et conserve le modèle déjà déployé pour le direct.
+
+```powershell
+docker exec projet_bigdata-airflow-1 airflow dags trigger telemetry_model_training
+```
+
+Le service continu `live-gold` tourne indépendamment d'Airflow. Lance les commandes manuelles d'import et d'entraînement en dehors des exécutions Airflow correspondantes pour éviter deux traitements sur le même checkpoint ou volume de suivi.
 
 ## Gouvernance et vérification du cahier des charges
 
