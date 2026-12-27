@@ -205,3 +205,7 @@ docker exec projet_bigdata-airflow-1 airflow dags trigger telemetry_pipeline
 ```
 
 Le DAG se lance à la demande. Il importe les fichiers Parquet disponibles dans Bronze, contrôle et déduplique les relevés dans Silver, calcule les indicateurs dans Gold, puis les publie dans PostgreSQL pour Superset. Les tâches utilisent les mêmes volumes et points de reprise que les commandes manuelles. Les lancements manuels des traitements Spark doivent se faire en dehors d'une exécution du DAG.
+
+## Gouvernance et vérification du cahier des charges
+
+Le [guide de gouvernance](docs/gouvernance.md) décrit le catalogue PostgreSQL, les accès, le stockage des secrets et les écarts avant remise.
