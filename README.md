@@ -17,11 +17,11 @@ Le fichier [`compose.yaml`](compose.yaml) démarre les services. Les commandes `
 
 ## Comparer les scénarios dans PostgreSQL
 
-Ouvre Docker Desktop et lance les commandes depuis la racine du projet, dans PowerShell. Si la base a déjà été initialisée, utilise son mot de passe actuel.
+Ouvre Docker Desktop et lance les commandes depuis la racine du projet, dans PowerShell. Renseigne `POSTGRES_PASSWORD` dans le fichier local `.env`, ignoré par Git. Pour une base existante, conserve son mot de passe actuel. `setup-roles.mjs` installe les schémas et les rôles PostgreSQL, puis ajoute les mots de passe des services à ce fichier. Tu peux relancer ce script sur la base existante.
 
 ```powershell
-$env:POSTGRES_PASSWORD = 'demo-local'
 docker compose up -d --wait postgres
+node infra/postgres/setup-roles.mjs
 node load-demo.mjs baseline batch
 node load-demo.mjs mitigated batch
 ```
@@ -30,7 +30,7 @@ Chaque scénario charge 360 relevés. La caméra principale cumule 10 secondes d
 
 ## Vérifier le trajet du direct jusqu'à Bronze
 
-Démarre Kafka et Kafka Connect. Attends que l'API réponde en relançant la deuxième commande si nécessaire.
+Démarre Kafka et Kafka Connect après avoir configuré les rôles PostgreSQL. Attends que l'API réponde en relançant la deuxième commande si nécessaire.
 
 ```powershell
 docker compose up -d kafka connect
@@ -126,7 +126,7 @@ Chaque direct doit compter 360 relevés, soit 120 par caméra. Pour la caméra p
 
 ## Publier Gold dans PostgreSQL
 
-Après le calcul Gold, construis l'image au premier lancement, puis exécute la publication. Pour une base existante, utilise dans `POSTGRES_PASSWORD` le mot de passe qui a servi à l'initialiser.
+Après le calcul Gold, construis l'image au premier lancement, puis exécute la publication. Le rôle `telemetry_reporting` utilise le mot de passe configuré par `setup-roles.mjs`.
 
 ```powershell
 docker compose --profile lakehouse build reporting
@@ -158,7 +158,7 @@ Le script affiche la précision, le rappel, le score F1, le taux de faux positif
 
 ## Comparer les gels dans Superset
 
-Avec PostgreSQL en cours d'exécution et son mot de passe actuel défini dans `POSTGRES_PASSWORD`, démarre Superset.
+Avec PostgreSQL en cours d'exécution et le rôle `telemetry_superset` configuré par `setup-roles.mjs`, démarre Superset.
 
 ```powershell
 docker compose --profile superset up -d --build --no-deps superset
@@ -185,7 +185,6 @@ Grafana est accessible en lecture sur [le tableau de bord local](http://127.0.0.
 Lance un direct de référence depuis PowerShell.
 
 ```powershell
-$env:POSTGRES_PASSWORD = docker exec projet_bigdata-postgres-1 printenv POSTGRES_PASSWORD
 node load-demo.mjs baseline live 120
 ```
 
@@ -212,7 +211,7 @@ Le traitement live écrit désormais les petits lots directement dans Delta avec
 
 ## Exécuter l'ingestion et le ML avec Airflow
 
-Avec PostgreSQL et Kafka en cours d'exécution, `POSTGRES_PASSWORD` défini et le jeu Parquet dans `history/`, démarre Airflow.
+Avec PostgreSQL et Kafka en cours d'exécution, le rôle `telemetry_airflow` configuré par `setup-roles.mjs` et le jeu Parquet dans `history/`, démarre Airflow.
 
 ```powershell
 docker compose --profile airflow --profile lakehouse up -d --build airflow
@@ -238,3 +237,5 @@ Le service continu `live-gold` tourne indépendamment d'Airflow. Lance les comma
 ## Gouvernance et vérification du cahier des charges
 
 Le [guide de gouvernance](docs/gouvernance.md) décrit le catalogue PostgreSQL, les accès, le stockage des secrets et les écarts avant remise.
+
+Les scripts de soutenance suivent la répartition du trinôme. [Ingestion, lakehouse et qualité](docs/soutenance/01-ingestion-lakehouse-qualite.md), [Analytics et ML](docs/soutenance/02-analytics-ml.md), [Orchestration, visualisation et gouvernance](docs/soutenance/03-orchestration-visualisation-gouvernance.md).

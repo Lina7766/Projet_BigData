@@ -1,11 +1,13 @@
 import { execFileSync, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
+import { existsSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 import { setTimeout } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 
 const projectDirectory = fileURLToPath(new URL('../', import.meta.url));
+const envFile = fileURLToPath(new URL('../.env', import.meta.url));
 const simulatorPath = fileURLToPath(new URL('./simulate.mjs', import.meta.url));
 const scenario = process.argv[2] ?? 'baseline';
 const mode = process.argv[3] ?? 'batch';
@@ -31,14 +33,14 @@ CREATE TEMP TABLE demo_readings (reading jsonb) ON COMMIT DROP;
 COPY demo_readings FROM STDIN WITH (FORMAT csv);
 ${csv}
 \\.
-INSERT INTO telemetry (
+INSERT INTO public.telemetry (
     broadcast_id, stream_id, priority, elapsed_s, link_capacity_kbps,
     target_kbps, received_kbps, packet_loss_ratio, buffer_ms, freeze_ms
 )
 SELECT r.broadcast_id, r.stream_id, r.priority, r.elapsed_s, r.link_capacity_kbps,
        r.target_kbps, r.received_kbps, r.packet_loss_ratio, r.buffer_ms, r.freeze_ms
 FROM demo_readings
-CROSS JOIN LATERAL jsonb_populate_record(NULL::telemetry, reading) AS r
+CROSS JOIN LATERAL jsonb_populate_record(NULL::public.telemetry, reading) AS r
 ON CONFLICT (broadcast_id, stream_id, elapsed_s) DO NOTHING;
 COMMIT;
 `;
@@ -47,15 +49,22 @@ COMMIT;
 const summary = `
 SELECT broadcast_id, count(*) AS readings,
        sum(freeze_ms) FILTER (WHERE priority = 'primary') / 1000.0 AS primary_freeze_seconds
-FROM telemetry
+FROM public.telemetry
 WHERE broadcast_id = '${broadcastId}'
 GROUP BY broadcast_id
 ORDER BY broadcast_id;
 `;
+if (existsSync(envFile)) process.loadEnvFile(envFile);
+const password = process.env.SIMULATOR_DB_PASSWORD;
+if (!password) {
+  console.error('Set up the simulator database role with node infra/postgres/setup-roles.mjs.');
+  process.exit(1);
+}
 const database = spawn('docker', [
-  'compose', 'exec', '-T', 'postgres', 'psql', '-U', 'postgres',
+  'compose', 'exec', '-T', '-e', 'PGPASSWORD', 'postgres', 'psql',
+  '-X', '-h', 'postgres', '-U', 'telemetry_simulator',
   '-d', 'telemetry', '-v', 'ON_ERROR_STOP=1',
-], { cwd: projectDirectory, stdio: ['pipe', 'pipe', 'inherit'] });
+], { cwd: projectDirectory, env: { ...process.env, PGPASSWORD: password }, stdio: ['pipe', 'pipe', 'inherit'] });
 const output = createInterface({ input: database.stdout })[Symbol.asyncIterator]();
 const stopped = new AbortController();
 const closed = once(database, 'close').catch(error => {

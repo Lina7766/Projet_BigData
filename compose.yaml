@@ -43,7 +43,7 @@ services:
       STATUS_STORAGE_TOPIC: telemetry_connect_statuses
       CONNECT_CONFIG_PROVIDERS: env
       CONNECT_CONFIG_PROVIDERS_ENV_CLASS: org.apache.kafka.common.config.provider.EnvVarConfigProvider
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD for local development}
+      DEBEZIUM_DB_PASSWORD: ${DEBEZIUM_DB_PASSWORD:-}
 
   history:
     image: apache/spark:3.5.10-java17-python3
@@ -116,13 +116,12 @@ services:
     environment:
       PGHOST: postgres
       PGDATABASE: telemetry
-      PGUSER: postgres
-      PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD for local development}
+      PGUSER: telemetry_reporting
+      PGPASSWORD: ${REPORTING_DB_PASSWORD:-}
     entrypoint: *delta_job
     command: ["/opt/reporting/publish.py"]
     volumes:
       - ./reporting/publish.py:/opt/reporting/publish.py:ro
-      - ./infra/postgres/analytics.sql:/opt/reporting/analytics.sql:ro
       - bronze_data:/opt/spark/work-dir
 
   live-gold:
@@ -132,6 +131,11 @@ services:
       dockerfile: live-gold.Dockerfile
       additional_contexts:
         reporting_runtime: service:reporting
+    environment:
+      PGHOST: postgres
+      PGDATABASE: telemetry
+      PGUSER: telemetry_live
+      PGPASSWORD: ${LIVE_DB_PASSWORD:-}
     entrypoint:
       - /opt/spark/bin/spark-submit
       - --master
@@ -147,7 +151,6 @@ services:
     command: ["/opt/live/live_gold.py"]
     volumes:
       - ./lakehouse/live_gold.py:/opt/live/live_gold.py:ro
-      - ./infra/postgres/live_scoring.sql:/opt/schema/live_scoring.sql:ro
       - bronze_data:/opt/spark/work-dir
       - mlflow_data:/opt/model-store:ro
 
@@ -173,7 +176,7 @@ services:
       - "127.0.0.1:8088:8088"
     environment:
       SUPERSET_CONFIG_PATH: /app/project/superset_config.py
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD for local development}
+      SUPERSET_DB_PASSWORD: ${SUPERSET_DB_PASSWORD:-}
     command: ["sh", "-ec", "superset db upgrade && superset init && python /app/project/provision.py && exec /app/docker/entrypoints/run-server.sh"]
     volumes:
       - superset_home:/app/superset_home
@@ -222,8 +225,8 @@ services:
       AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "false"
       PGHOST: postgres
       PGDATABASE: telemetry
-      PGUSER: postgres
-      PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD for local development}
+      PGUSER: telemetry_airflow
+      PGPASSWORD: ${AIRFLOW_DB_PASSWORD:-}
     volumes:
       - airflow_data:/opt/airflow
       - ./airflow/dags:/opt/airflow/dags:ro
@@ -231,7 +234,6 @@ services:
       - ./lakehouse:/opt/project/lakehouse:ro
       - ./ml:/opt/model:ro
       - ./reporting/publish.py:/opt/project/reporting/publish.py:ro
-      - ./infra/postgres/analytics.sql:/opt/project/reporting/analytics.sql:ro
       - bronze_data:/opt/spark/work-dir
       - type: volume
         source: mlflow_data

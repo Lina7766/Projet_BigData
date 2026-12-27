@@ -6,6 +6,7 @@ BEGIN
 END
 $$;
 
+GRANT CONNECT ON DATABASE telemetry TO grafana_telemetry;
 GRANT USAGE ON SCHEMA public TO grafana_telemetry;
 GRANT SELECT (broadcast_id, priority, ingested_at, elapsed_s, link_capacity_kbps, buffer_ms, freeze_ms)
     ON public.telemetry TO grafana_telemetry;

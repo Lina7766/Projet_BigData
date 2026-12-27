@@ -1,5 +1,3 @@
-from pathlib import Path
-
 import psycopg
 from pyspark.sql import SparkSession
 
@@ -18,11 +16,6 @@ GOLD_PATH = "/opt/spark/work-dir/gold/stream_freezes"
 def publish_gold(spark, connection, gold_path):
     with connection.cursor() as cursor:
         cursor.execute("SELECT pg_advisory_xact_lock(hashtext('analytics.stream_freezes'))")
-        cursor.execute("SELECT to_regclass('analytics.gold_publication')")
-        if cursor.fetchone()[0] is None:
-            schema = Path(__file__).with_name("analytics.sql").read_text(encoding="utf-8")
-            cursor.execute(schema)
-
         version = spark.sql(f"DESCRIBE HISTORY delta.`{gold_path}` LIMIT 1").first().version
         table_id = spark.sql(f"DESCRIBE DETAIL delta.`{gold_path}`").first().id
         cursor.execute("SELECT gold_table_id, gold_version FROM analytics.gold_publication")

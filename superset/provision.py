@@ -68,7 +68,7 @@ def provision():
     g.user = admin
 
     url = URL.create(
-        "postgresql+psycopg2", username="postgres", password=os.environ["POSTGRES_PASSWORD"],
+        "postgresql+psycopg2", username="telemetry_superset", password=os.environ["SUPERSET_DB_PASSWORD"],
         host="postgres", database="telemetry",
         query={"options": "-c default_transaction_read_only=on"},
     )

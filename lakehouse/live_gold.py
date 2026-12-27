@@ -154,8 +154,8 @@ def main():
     model = json.loads(Path("/opt/model-store/live_model.json").read_text())
     if model["horizon_seconds"] != 30 or model["minimum_freeze_ms"] != 1000:
         raise ValueError("The scoring model must predict at least 1,000 ms of freezing within 30 seconds.")
-    with psycopg.connect(autocommit=True) as connection:
-        connection.execute(Path("/opt/schema/live_scoring.sql").read_text(encoding="utf-8"))
+    with psycopg.connect() as connection:
+        connection.execute("SELECT elapsed_s FROM analytics.live_freeze_scores LIMIT 0")
 
     spark = (
         SparkSession.builder.appName("Telemetry live Gold")

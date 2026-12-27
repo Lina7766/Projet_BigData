@@ -1,5 +1,3 @@
-BEGIN;
-
 CREATE TABLE IF NOT EXISTS analytics.live_freeze_scores (
     broadcast_id text NOT NULL,
     stream_id text NOT NULL,
@@ -43,5 +41,3 @@ BEGIN
     END IF;
 END
 $$;
-
-COMMIT;
