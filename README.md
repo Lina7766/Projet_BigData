@@ -237,5 +237,3 @@ Le service continu `live-gold` tourne indépendamment d'Airflow. Lance les comma
 ## Gouvernance et vérification du cahier des charges
 
 Le [guide de gouvernance](docs/gouvernance.md) décrit le catalogue PostgreSQL, les accès, le stockage des secrets et les écarts avant remise.
-
-Les scripts de soutenance suivent la répartition du trinôme. [Ingestion, lakehouse et qualité](docs/soutenance/01-ingestion-lakehouse-qualite.md), [Analytics et ML](docs/soutenance/02-analytics-ml.md), [Orchestration, visualisation et gouvernance](docs/soutenance/03-orchestration-visualisation-gouvernance.md).
