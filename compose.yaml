@@ -107,7 +107,7 @@ services:
       - ./lakehouse/gold.py:/opt/project/gold.py:ro
       - bronze_data:/opt/spark/work-dir
 
-  reporting:
+  reporting: &postgres_spark
     build: ./reporting
     profiles: ["lakehouse"]
     depends_on:
@@ -124,6 +124,27 @@ services:
       - ./reporting/publish.py:/opt/reporting/publish.py:ro
       - ./infra/postgres/analytics.sql:/opt/reporting/analytics.sql:ro
       - bronze_data:/opt/spark/work-dir
+
+  live-gold:
+    <<: *postgres_spark
+    entrypoint:
+      - /opt/spark/bin/spark-submit
+      - --master
+      - local[2]
+      - --packages
+      - io.delta:delta-spark_2.12:3.3.2,org.apache.spark:spark-sql-kafka-0-10_2.12:3.5.10
+      - --repositories
+      - https://repo.maven.apache.org/maven2
+      - --conf
+      - spark.jars.ivy=/opt/spark/work-dir/ivy
+      - --conf
+      - spark.sql.shuffle.partitions=2
+    command: ["/opt/live/live_gold.py"]
+    volumes:
+      - ./lakehouse/live_gold.py:/opt/live/live_gold.py:ro
+      - ./infra/postgres/live_scoring.sql:/opt/schema/live_scoring.sql:ro
+      - bronze_data:/opt/spark/work-dir
+      - mlflow_data:/opt/model-store:ro
 
   freeze-model:
     build: ./ml

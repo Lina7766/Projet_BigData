@@ -13,6 +13,7 @@ from pyspark.sql import SparkSession, Window, functions as F
 
 HORIZON_S = 30
 LOOKBACK_S = 10
+MINIMUM_FREEZE_MS = 1000
 FEATURES = (
     "buffer_ms", "buffer_min_ms", "buffer_mean_ms", "link_capacity_kbps",
     "target_kbps", "received_kbps", "delivery_ratio", "delivery_mean",
@@ -20,6 +21,7 @@ FEATURES = (
 )
 BUFFER_THRESHOLDS_MS = tuple(range(0, 3501, 100))
 DEFAULT_DATA = "/opt/project/history/history-s42-b12-t300-c3"
+LIVE_MODEL_PATH = Path("/opt/spark/work-dir/live_model.json")
 
 
 def make_examples(readings):
@@ -32,7 +34,7 @@ def make_examples(readings):
         .withColumn("buffer_mean_ms", F.avg("buffer_ms").over(past))
         .withColumn("delivery_mean", F.avg("delivery_ratio").over(past))
         .withColumn("loss_mean", F.avg("packet_loss_ratio").over(past))
-        .withColumn("label", F.max((F.col("freeze_ms") > 0).cast("double")).over(future))
+        .withColumn("label", (F.sum("freeze_ms").over(future) >= MINIMUM_FREEZE_MS).cast("double"))
         .withColumn("_future_readings", F.count("freeze_ms").over(future))
         .where(F.col("_future_readings") == HORIZON_S)
         .drop("_future_readings")
@@ -118,9 +120,10 @@ def main():
         logistic = LogisticRegression(maxIter=30, regParam=0.01, threshold=0.5)
         pipeline = Pipeline(stages=[VectorAssembler(inputCols=list(FEATURES), outputCol="features"), logistic])
         mlflow.set_experiment("telemetry-freeze-30s")
-        with mlflow.start_run(run_name="spark-logistic-vs-buffer") as run:
+        with mlflow.start_run(run_name="spark-logistic-1000ms-vs-buffer") as run:
             mlflow.log_params({
                 "parquet": args.parquet, "split_seed": args.seed, "horizon_seconds": HORIZON_S,
+                "label_min_future_freeze_ms": MINIMUM_FREEZE_MS,
                 "feature_lookback_seconds": LOOKBACK_S, "features": ",".join(FEATURES),
                 "train_broadcasts": len(train_ids), "test_broadcasts": len(test_ids),
                 "logistic_probability_threshold": logistic.getThreshold(),
@@ -134,6 +137,14 @@ def main():
             threshold = choose_buffer_threshold(training)
             mlflow.log_param("buffer_threshold_ms", threshold)
             model = pipeline.fit(training)
+            fitted = model.stages[-1]
+            live_model = {
+                "run_id": run.info.run_id, "horizon_seconds": HORIZON_S,
+                "lookback_seconds": LOOKBACK_S, "minimum_freeze_ms": MINIMUM_FREEZE_MS,
+                "features": list(FEATURES), "coefficients": fitted.coefficients.toArray().tolist(),
+                "intercept": fitted.intercept, "threshold": fitted.getThreshold(),
+            }
+            mlflow.log_dict(live_model, "live_model.json")
             scored = model.transform(testing)
             results = {
                 "spark_logistic": evaluate(scored, F.col("prediction") == 1),
@@ -151,6 +162,10 @@ def main():
                 mlflow.log_artifacts(model_path, "spark_model")
 
         saved = mlflow.MlflowClient().get_run(run.info.run_id)
+        with TemporaryDirectory(dir=LIVE_MODEL_PATH.parent) as temp:
+            staged = Path(temp) / LIVE_MODEL_PATH.name
+            staged.write_text(json.dumps(live_model), encoding="utf-8")
+            staged.replace(LIVE_MODEL_PATH)
         print(json.dumps({
             "mlflow_run_id": saved.info.run_id, "mlflow_status": saved.info.status,
             "train_broadcasts": len(train_ids), "test_broadcasts": len(test_ids),

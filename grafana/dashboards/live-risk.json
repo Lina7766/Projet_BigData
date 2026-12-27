@@ -1,0 +1,139 @@
+{
+  "uid": "telemetry-live-risk",
+  "title": "Risque de gel et bilan du direct",
+  "description": "Les scores toutes les cinq secondes et le bilan du même direct. Le calcul final remplace le bilan provisoire.",
+  "schemaVersion": 40,
+  "version": 1,
+  "editable": false,
+  "graphTooltip": 1,
+  "time": {
+    "from": "now-5m",
+    "to": "now"
+  },
+  "timezone": "browser",
+  "refresh": "5s",
+  "templating": {
+    "list": [
+      {
+        "name": "broadcast",
+        "label": "Direct",
+        "type": "query",
+        "datasource": {
+          "type": "postgres",
+          "uid": "telemetry-postgres"
+        },
+        "query": "SELECT broadcast_id FROM analytics.live_freeze_scores GROUP BY broadcast_id ORDER BY max(published_at) DESC LIMIT 50",
+        "refresh": 1,
+        "multi": false,
+        "includeAll": false,
+        "current": {},
+        "options": []
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Risque de gel à 30 secondes",
+      "description": "Probabilité d’au moins 1 000 ms de gel cumulé sur les 30 secondes suivantes. Seuil d’alerte du modèle à 50 %.",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 12
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "telemetry-postgres"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "max": 1,
+          "custom": {
+            "lineWidth": 2,
+            "showPoints": "always",
+            "pointSize": 4,
+            "thresholdsStyle": {
+              "mode": "line"
+            }
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 0.5
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "telemetry-postgres"
+          },
+          "editorMode": "code",
+          "rawQuery": true,
+          "format": "time_series",
+          "rawSql": "SELECT replay_at AS \"time\", stream_id AS metric, risk_score AS value\nFROM analytics.live_freeze_scores\nWHERE broadcast_id = ${broadcast:sqlstring} AND $__timeFilter(replay_at)\nORDER BY replay_at, stream_id"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Bilan de gel par caméra",
+      "description": "Le bilan final de Gold prend la place du dernier bilan provisoire. Les deux versions ne sont jamais additionnées.",
+      "type": "table",
+      "gridPos": {
+        "x": 0,
+        "y": 12,
+        "w": 24,
+        "h": 7
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "telemetry-postgres"
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "telemetry-postgres"
+          },
+          "editorMode": "code",
+          "rawQuery": true,
+          "format": "table",
+          "rawSql": "SELECT stream_id AS \"Caméra\", readings AS \"Relevés\", freeze_events AS \"Épisodes\",\n       (freeze_duration_ms / 1000.0)::numeric(12,3) AS \"Gel (s)\",\n       CASE status WHEN 'final' THEN 'Final' ELSE 'Provisoire' END AS \"État\"\nFROM analytics.reconciled_stream_freezes\nWHERE broadcast_id = ${broadcast:sqlstring}\nORDER BY stream_id, priority"
+        }
+      ]
+    }
+  ]
+}

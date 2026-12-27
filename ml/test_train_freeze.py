@@ -21,7 +21,9 @@ class FreezePredictionTest(unittest.TestCase):
             readings = spark.createDataFrame(
                 [
                     ("replay", camera, second, 1 if second == 35 else 1000 + second,
-                     1000, 800, 0.2, 100 if camera == "cam-1" and second == 35 else 0)
+                     1000, 800, 0.2,
+                     {33: 300, 34: 300, 35: 400}.get(second, 0) if camera == "cam-1"
+                     else 999 if camera == "cam-2" and second == 35 else 0)
                     for camera in ("cam-1", "cam-2")
                     for second in range(70)
                 ],

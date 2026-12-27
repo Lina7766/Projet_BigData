@@ -150,7 +150,7 @@ docker compose --profile lakehouse run --rm --no-deps freeze-model /opt/model/te
 docker compose --profile lakehouse run --rm --no-deps freeze-model
 ```
 
-Le modèle Spark MLlib estime si la caméra signalera un gel pendant les 30 secondes qui suivent le relevé. Ses variables utilisent le relevé courant et au plus neuf secondes précédentes. Les relevés sans 30 secondes de suivi sont écartés. Le découpage réserve des directs entiers au test. Le seuil de tampon est choisi sur les directs d'entraînement, puis les deux méthodes sont évaluées sur les mêmes directs de test.
+Le modèle Spark MLlib estime si la caméra cumulera au moins 1 000 ms de gel pendant les 30 secondes qui suivent le relevé. Ses variables utilisent le relevé courant et au plus neuf secondes précédentes. Les relevés sans 30 secondes de suivi sont écartés. Le découpage réserve des directs entiers au test. Le seuil de tampon est choisi sur les directs d'entraînement, puis les deux méthodes sont évaluées sur les mêmes directs de test.
 
 Le script affiche la précision, le rappel, le score F1, le taux de faux positifs et la matrice de confusion. MLflow conserve les résultats, les identifiants des directs du découpage et le modèle Spark dans le volume Docker `mlflow_data`, sous `mlflow/`.
 
@@ -188,6 +188,19 @@ node load-demo.mjs baseline live 120
 ```
 
 Dès que les premiers relevés arrivent, actualise la page, sélectionne l'identifiant affiché par le simulateur dans le menu **Direct**, puis garde les cinq dernières minutes dans le sélecteur de temps. Les trois panneaux partagent une chronologie calculée à partir de l'heure du premier relevé et des secondes écoulées. Vers la seconde 40, la capacité passe de 12 000 à 6 000 kb/s. Le tampon se vide, puis des gels apparaissent. Survole un panneau pour repérer le même instant dans les deux autres.
+
+## Noter le risque en direct et clôturer le bilan Gold
+
+Après l'entraînement du modèle et la première publication PostgreSQL, démarre le traitement live. Attends le message `Live Gold stream ready` avant de lancer le replay. Le traitement utilise son propre checkpoint Kafka.
+
+```powershell
+docker compose --profile lakehouse up -d --build --no-deps live-gold
+docker compose --profile lakehouse logs -f live-gold
+```
+
+Dans un autre terminal, lance `node load-demo.mjs baseline live 120` ou `node load-demo.mjs mitigated live 120` et sélectionne l'identifiant affiché dans le [tableau de bord de risque](http://127.0.0.1:3000/d/telemetry-live-risk). Le traitement score chaque cinquième relevé par caméra. Il utilise l'état du tampon, du débit et des pertes à cet instant et sur les neuf secondes précédentes. Il écrit les scores et les cumuls provisoires dans Gold puis les publie dans PostgreSQL. Les points utilisent le temps du replay. Pour mesurer le délai réel de l'alerte, compare `published_at` à l'heure d'ingestion du premier gel.
+
+À la clôture, attends que le bilan provisoire compte 120 relevés par caméra, puis lance Bronze Kafka, Silver, Gold et la publication PostgreSQL comme dans la vérification de bout en bout. Le bilan Grafana lit `analytics.reconciled_stream_freezes`. Dès que le résultat batch d'un direct est publié, cette vue affiche le bilan final et écarte le provisoire de ce direct. L'historique des scores reste consultable. Le traitement batch de cette démo se lance après la clôture du replay.
 
 ## Exécuter le pipeline historique avec Airflow
 

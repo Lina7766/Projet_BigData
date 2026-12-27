@@ -65,6 +65,27 @@ VALUES
         'Durée de conservation des relevés Silver associés, cible de 90 jours', 'proposed', 'Le calcul repart de la version disponible de Silver.'
     ),
     (
+        'gold_live_freeze_scores', 'Volume bronze_data, Delta gold/live_freeze_scores', 'Kafka telemetry et relevés validés par PostgreSQL public.telemetry',
+        ARRAY['broadcast_id', 'stream_id', 'elapsed_s'],
+        'Score le risque tous les cinq relevés par caméra et calcule le bilan provisoire. Conserve le run MLflow utilisé.',
+        'Analytics et ML',
+        '90 jours après le direct', 'proposed', 'Conserve les scores après la clôture. Aucun délai de suppression automatisé.'
+    ),
+    (
+        'published_live_freeze_scores', 'PostgreSQL analytics.live_freeze_scores', 'Delta Gold live_freeze_scores',
+        ARRAY['broadcast_id', 'stream_id', 'elapsed_s'],
+        'Publie les scores, le franchissement du seuil, les bilans provisoires et leur heure de publication pour Grafana.',
+        'Orchestration, visualisation et gouvernance',
+        'Durée de conservation de la table Gold live, cible de 90 jours', 'proposed', 'Les clés empêchent les doublons lors des reprises.'
+    ),
+    (
+        'reconciled_stream_freezes', 'PostgreSQL analytics.reconciled_stream_freezes', 'PostgreSQL analytics.live_freeze_scores et analytics.stream_freezes',
+        ARRAY['broadcast_id', 'stream_id', 'priority'],
+        'Expose le dernier bilan provisoire jusqu''à la publication du bilan batch du direct, puis expose le bilan final.',
+        'Analytics et ML',
+        'Durée de conservation des tables sources, cible de 90 jours', 'proposed', 'Vue sans copie indépendante.'
+    ),
+    (
         'published_stream_freezes', 'PostgreSQL analytics.stream_freezes', 'Delta Gold stream_freezes',
         ARRAY['broadcast_id', 'stream_id', 'priority'],
         'Publie un instantané Gold complet en une transaction et mémorise sa version.',
