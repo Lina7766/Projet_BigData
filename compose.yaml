@@ -152,9 +152,26 @@ services:
     volumes:
       - superset_home:/app/superset_home
 
+  grafana:
+    image: grafana/grafana:12.3.1
+    profiles: ["grafana"]
+    ports:
+      - "127.0.0.1:3000:3000"
+    env_file:
+      - path: ./.env.grafana
+        required: false
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana_data:/var/lib/grafana
+
 volumes:
   postgres_data:
   kafka_data:
   bronze_data:
   mlflow_data:
   superset_home:
+  grafana_data:

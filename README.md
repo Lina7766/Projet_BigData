@@ -169,3 +169,22 @@ docker compose --profile superset exec -T superset cat /app/superset_home/admin-
 ```
 
 Le graphique lit `primary_freeze_seconds` dans `analytics.broadcast_freezes` pour les deux directs de vérification `verify-58be67bdc6-baseline` et `verify-58be67bdc6-mitigated`. Le nom de chaque catégorie inclut la durée calculée par PostgreSQL. Le volume `superset_home` conserve le tableau de bord et ses paramètres locaux.
+
+## Suivre un direct dans Grafana
+
+Avec PostgreSQL déjà démarré, configure le compte de lecture et lance Grafana depuis la racine du projet.
+
+```powershell
+node grafana/setup.mjs
+```
+
+Grafana est accessible en lecture sur [le tableau de bord local](http://127.0.0.1:3000/d/telemetry-baseline). Le script conserve les secrets locaux dans `.env.grafana`, ignoré par Git.
+
+Lance un direct de référence depuis PowerShell.
+
+```powershell
+$env:POSTGRES_PASSWORD = docker exec projet_bigdata-postgres-1 printenv POSTGRES_PASSWORD
+node load-demo.mjs baseline live 120
+```
+
+Dès que les premiers relevés arrivent, actualise la page, sélectionne l'identifiant affiché par le simulateur dans le menu **Direct**, puis garde les cinq dernières minutes dans le sélecteur de temps. Les trois panneaux partagent une chronologie calculée à partir de l'heure du premier relevé et des secondes écoulées. Vers la seconde 40, la capacité passe de 12 000 à 6 000 kb/s. Le tampon se vide, puis des gels apparaissent. Survole un panneau pour repérer le même instant dans les deux autres.

@@ -1,0 +1,17 @@
+apiVersion: 1
+
+datasources:
+  - name: Télémétrie PostgreSQL
+    uid: telemetry-postgres
+    type: postgres
+    access: proxy
+    url: postgres:5432
+    user: grafana_telemetry
+    editable: false
+    secureJsonData:
+      password: $GRAFANA_TELEMETRY_PASSWORD
+    jsonData:
+      database: telemetry
+      postgresVersion: 1700
+      sslmode: disable
+      timeInterval: 1s

@@ -1,0 +1,207 @@
+{
+  "uid": "telemetry-baseline",
+  "title": "Débit, tampon et gels pendant un direct",
+  "description": "Suivi d’un direct baseline. Les trois graphiques utilisent le même direct et la même chronologie, calculée à partir de la première mesure et des secondes écoulées.",
+  "schemaVersion": 40,
+  "version": 1,
+  "editable": false,
+  "graphTooltip": 1,
+  "time": {
+    "from": "now-5m",
+    "to": "now"
+  },
+  "timezone": "browser",
+  "refresh": "5s",
+  "templating": {
+    "list": [
+      {
+        "name": "broadcast",
+        "label": "Direct",
+        "type": "query",
+        "datasource": {
+          "type": "postgres",
+          "uid": "telemetry-postgres"
+        },
+        "query": "SELECT broadcast_id FROM public.telemetry WHERE priority = 'primary' AND broadcast_id LIKE 'live-baseline-%' GROUP BY broadcast_id ORDER BY max(ingested_at) DESC LIMIT 50",
+        "refresh": 1,
+        "multi": false,
+        "includeAll": false,
+        "current": {},
+        "options": []
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "Capacité de la liaison partagée",
+      "description": "Capacité totale disponible pour les trois caméras.",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 8
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "telemetry-postgres"
+          },
+          "editorMode": "code",
+          "rawQuery": true,
+          "format": "time_series",
+          "rawSql": "WITH camera AS (\n  SELECT first_value(ingested_at) OVER (ORDER BY elapsed_s)\n           + elapsed_s * interval '1 second' AS replay_time,\n         link_capacity_kbps AS value\n  FROM public.telemetry\n  WHERE broadcast_id = ${broadcast:sqlstring} AND priority = 'primary'\n)\nSELECT replay_time AS \"time\", value\nFROM camera\nWHERE $__timeFilter(replay_time)\nORDER BY replay_time"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "suffix: kbps",
+          "min": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "stepAfter",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": false
+        },
+        "tooltip": {
+          "mode": "single",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "Tampon de la caméra principale",
+      "description": "Durée de vidéo disponible dans le tampon de la caméra principale.",
+      "gridPos": {
+        "x": 0,
+        "y": 8,
+        "w": 24,
+        "h": 8
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "telemetry-postgres"
+          },
+          "editorMode": "code",
+          "rawQuery": true,
+          "format": "time_series",
+          "rawSql": "WITH camera AS (\n  SELECT first_value(ingested_at) OVER (ORDER BY elapsed_s)\n           + elapsed_s * interval '1 second' AS replay_time,\n         buffer_ms AS value\n  FROM public.telemetry\n  WHERE broadcast_id = ${broadcast:sqlstring} AND priority = 'primary'\n)\nSELECT replay_time AS \"time\", value\nFROM camera\nWHERE $__timeFilter(replay_time)\nORDER BY replay_time"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "min": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "green"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "stepAfter",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": false
+        },
+        "tooltip": {
+          "mode": "single",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Gel de la caméra principale",
+      "description": "Millisecondes de gel signalées à chaque relevé de la caméra principale.",
+      "gridPos": {
+        "x": 0,
+        "y": 16,
+        "w": 24,
+        "h": 8
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "telemetry-postgres"
+          },
+          "editorMode": "code",
+          "rawQuery": true,
+          "format": "time_series",
+          "rawSql": "WITH camera AS (\n  SELECT first_value(ingested_at) OVER (ORDER BY elapsed_s)\n           + elapsed_s * interval '1 second' AS replay_time,\n         freeze_ms AS value\n  FROM public.telemetry\n  WHERE broadcast_id = ${broadcast:sqlstring} AND priority = 'primary'\n)\nSELECT replay_time AS \"time\", value\nFROM camera\nWHERE $__timeFilter(replay_time)\nORDER BY replay_time"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "min": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "red"
+          },
+          "custom": {
+            "drawStyle": "bars",
+            "lineInterpolation": "stepAfter",
+            "lineWidth": 2,
+            "fillOpacity": 75,
+            "showPoints": "never",
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": false
+        },
+        "tooltip": {
+          "mode": "single",
+          "sort": "none"
+        }
+      }
+    }
+  ]
+}
