@@ -127,6 +127,11 @@ services:
 
   live-gold:
     <<: *postgres_spark
+    build:
+      context: ./lakehouse
+      dockerfile: live-gold.Dockerfile
+      additional_contexts:
+        reporting_runtime: service:reporting
     entrypoint:
       - /opt/spark/bin/spark-submit
       - --master

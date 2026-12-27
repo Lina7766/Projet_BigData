@@ -4,9 +4,12 @@ from collections import defaultdict, deque
 from datetime import timedelta
 from pathlib import Path
 from statistics import mean
-from time import sleep
+from time import perf_counter, sleep
 
 import psycopg
+import pyarrow as pa
+from deltalake import DeltaTable, write_deltalake
+from deltalake.transaction import CommitProperties, Transaction
 from psycopg.rows import dict_row
 from pyspark.sql import SparkSession, functions as F
 
@@ -76,7 +79,23 @@ def score_stream(rows, scored_through, model):
             )
 
 
+def append_scores(scores, batch_id, query_id):
+    table = DeltaTable(GOLD_PATH)
+    version = table.transaction_version(query_id)
+    if version is not None and version >= batch_id:
+        return
+    schema = pa.schema(table.schema().to_arrow())
+    records = pa.Table.from_pylist(
+        [dict(zip(COLUMNS, score, strict=True)) for score in scores], schema=schema
+    )
+    write_deltalake(
+        table, records, mode="append",
+        commit_properties=CommitProperties(app_transactions=[Transaction(query_id, batch_id)]),
+    )
+
+
 def publish_batch(batch, batch_id, model):
+    started = perf_counter()
     watermarks = {}
     for row in batch.collect():
         key = (row.broadcast_id, row.stream_id)
@@ -84,7 +103,7 @@ def publish_batch(batch, batch_id, model):
     if not watermarks:
         return
 
-    as_of = batch.sparkSession
+    collected = perf_counter()
     with psycopg.connect(row_factory=dict_row) as connection, connection.cursor() as cursor:
         scores = []
         for (broadcast_id, stream_id), latest in watermarks.items():
@@ -112,10 +131,9 @@ def publish_batch(batch, batch_id, model):
             return
 
         query_id = json.loads((CHECKPOINT / "metadata").read_text())["id"]
-        (
-            as_of.createDataFrame(scores, SCHEMA).coalesce(1).write.format("delta").mode("append")
-            .option("txnAppId", query_id).option("txnVersion", batch_id).save(GOLD_PATH)
-        )
+        scored = perf_counter()
+        append_scores(scores, batch_id, query_id)
+        committed = perf_counter()
         columns = ", ".join(COLUMNS)
         placeholders = ", ".join(["%s"] * len(COLUMNS))
         cursor.executemany(
@@ -123,7 +141,13 @@ def publish_batch(batch, batch_id, model):
             "ON CONFLICT (broadcast_id, stream_id, elapsed_s) DO NOTHING",
             scores,
         )
-    print(f"Published {len(scores)} live Gold scores for Kafka batch {batch_id}", flush=True)
+    print(json.dumps({
+        "batch": batch_id, "scores": len(scores),
+        "collect_ms": round((collected - started) * 1000),
+        "score_ms": round((scored - collected) * 1000),
+        "delta_ms": round((committed - scored) * 1000),
+        "postgres_ms": round((perf_counter() - committed) * 1000),
+    }), flush=True)
 
 
 def main():

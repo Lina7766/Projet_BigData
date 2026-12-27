@@ -202,6 +202,12 @@ Dans un autre terminal, lance `node load-demo.mjs baseline live 120` ou `node lo
 
 À la clôture, attends que le bilan provisoire compte 120 relevés par caméra, puis lance Bronze Kafka, Silver, Gold et la publication PostgreSQL comme dans la vérification de bout en bout. Le bilan Grafana lit `analytics.reconciled_stream_freezes`. Dès que le résultat batch d'un direct est publié, cette vue affiche le bilan final et écarte le provisoire de ce direct. L'historique des scores reste consultable. Le traitement batch de cette démo se lance après la clôture du replay.
 
+### Mesure du délai d'alerte
+
+Dans le premier replay baseline, le relevé de la seconde 44 a atteint Kafka environ 0,8 s après son insertion. Son offset est arrivé après la lecture des offsets du lot Spark en cours. Il a attendu environ 8,3 s avant le lot suivant, puis 6,8 s jusqu'à l'écriture Delta et 0,3 s supplémentaires jusqu'à la publication PostgreSQL. L'alerte était disponible pour Grafana 15,2 s après le début du gel.
+
+Le traitement live écrit désormais les petits lots directement dans Delta avec l'identifiant de la requête Spark et le numéro du lot pour rendre les reprises idempotentes. Sur l'unique nouveau replay baseline, avec le même modèle et le même seuil de 50 %, l'écriture Delta du lot de l'alerte a pris 33 ms. PostgreSQL a reçu l'alerte 1,0 s après le début du gel. La première réponse reçue par le navigateur Grafana qui contenait cette alerte est arrivée environ 2 à 3 s après le début du gel, selon l'en-tête HTTP horodaté à la seconde. Le score est resté à 88,9 % à la seconde 44 et le gel a commencé à la seconde 45. Le bilan Gold final confirme 10 s de gel pour la caméra principale.
+
 ## Exécuter le pipeline historique avec Airflow
 
 Avec PostgreSQL en cours d'exécution, `POSTGRES_PASSWORD` défini et au moins un jeu Parquet dans `history/`, démarre Airflow.
