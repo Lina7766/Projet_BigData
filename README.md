@@ -188,3 +188,20 @@ node load-demo.mjs baseline live 120
 ```
 
 Dès que les premiers relevés arrivent, actualise la page, sélectionne l'identifiant affiché par le simulateur dans le menu **Direct**, puis garde les cinq dernières minutes dans le sélecteur de temps. Les trois panneaux partagent une chronologie calculée à partir de l'heure du premier relevé et des secondes écoulées. Vers la seconde 40, la capacité passe de 12 000 à 6 000 kb/s. Le tampon se vide, puis des gels apparaissent. Survole un panneau pour repérer le même instant dans les deux autres.
+
+## Exécuter le pipeline historique avec Airflow
+
+Avec PostgreSQL en cours d'exécution, `POSTGRES_PASSWORD` défini et au moins un jeu Parquet dans `history/`, démarre Airflow.
+
+```powershell
+docker compose --profile airflow --profile lakehouse up -d --build --no-deps airflow
+```
+
+Ouvre le [DAG telemetry_pipeline](http://127.0.0.1:8080/dags/telemetry_pipeline/grid) et connecte-toi avec le compte local `admin`. Pour copier son mot de passe sans l'afficher, utilise la première commande. La seconde déclenche le DAG.
+
+```powershell
+docker exec projet_bigdata-airflow-1 cat /opt/airflow/standalone_admin_password.txt | Set-Clipboard
+docker exec projet_bigdata-airflow-1 airflow dags trigger telemetry_pipeline
+```
+
+Le DAG se lance à la demande. Il importe les fichiers Parquet disponibles dans Bronze, contrôle et déduplique les relevés dans Silver, calcule les indicateurs dans Gold, puis les publie dans PostgreSQL pour Superset. Les tâches utilisent les mêmes volumes et points de reprise que les commandes manuelles. Les lancements manuels des traitements Spark doivent se faire en dehors d'une exécution du DAG.

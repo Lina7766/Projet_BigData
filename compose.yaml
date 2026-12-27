@@ -168,6 +168,34 @@ services:
       - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
       - grafana_data:/var/lib/grafana
 
+  airflow:
+    build:
+      context: ./airflow
+      additional_contexts:
+        silver_dependencies: service:silver
+        reporting_dependencies: service:reporting
+    profiles: ["airflow"]
+    user: "185:0"
+    ports:
+      - "127.0.0.1:8080:8080"
+    command: ["standalone"]
+    environment:
+      AIRFLOW__CORE__EXECUTOR: SequentialExecutor
+      AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+      AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "false"
+      PGHOST: postgres
+      PGDATABASE: telemetry
+      PGUSER: postgres
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD for local development}
+    volumes:
+      - airflow_data:/opt/airflow
+      - ./airflow/dags:/opt/airflow/dags:ro
+      - ./history:/opt/project/history:ro
+      - ./lakehouse:/opt/project/lakehouse:ro
+      - ./reporting/publish.py:/opt/project/reporting/publish.py:ro
+      - ./infra/postgres/analytics.sql:/opt/project/reporting/analytics.sql:ro
+      - bronze_data:/opt/spark/work-dir
+
 volumes:
   postgres_data:
   kafka_data:
@@ -175,3 +203,4 @@ volumes:
   mlflow_data:
   superset_home:
   grafana_data:
+  airflow_data:
