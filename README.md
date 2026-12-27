@@ -71,6 +71,8 @@ docker compose --profile lakehouse run --rm --no-deps history /opt/project/gener
 
 Chaque combinaison de paramètres produit un dossier distinct. Une relance avec les mêmes paramètres réutilise le résultat. Si tu génères les deux volumes, l'import ci-dessous les lira tous les deux.
 
+Le [test de charge historique](docs/benchmark-historique.md) détaille les mesures et la configuration Docker utilisée pour isoler les 7,2 millions de relevés de la démonstration.
+
 Lance ensuite l'import et affiche le nombre de lignes par source.
 
 ```powershell
